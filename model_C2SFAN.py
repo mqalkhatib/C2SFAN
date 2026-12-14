@@ -54,7 +54,7 @@ def cmplx_SE(input_tensor, ratio=8):
 
     return output
 
-def LCSFAN(input_shape=(64, 64, 3), num_classes=10, dropout_rate=0.3):
+def C2SFAN(input_shape=(64, 64, 3), num_classes=10, dropout_rate=0.3):
     inputs = layers.Input(shape=input_shape)
 
     # =====================================================
