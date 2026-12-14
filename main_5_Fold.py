@@ -9,15 +9,16 @@ from tensorflow.keras import backend as K
 
 from utils import evaluate_model, display_history, show_random_test_prediction, save_cv_results_to_txt
 
-from model_LCSFAN import LCSFAN
-MODEL_NAME = "LCSFAN"  
+
+dataset = 'UC'  # UC, AID, EuroSAT, NWPU
+
+dim = 64  # 64, 128, 256
+IMG_SIZE = (dim, dim)
 # =====================================================
 # Dataset selection
 # =====================================================
-dataset = 'AID'  # UC, AID, EuroSAT, NWPU
 dataset_path = "Datasets/" + dataset
-
-if dataset == 'AID':
+if dataset == 'AID': 
     num_class = 30
 elif dataset == 'NWPU':
     num_class = 45
@@ -30,10 +31,10 @@ else:
 # =====================================================
 # Parameters
 # =====================================================
-IMG_SIZE = (64, 64)
+
 SEED = 123
 N_FOLDS = 5
-BATCH_SIZE = 16
+BATCH_SIZE = 32
 EPOCHS = 100
 
 # =====================================================
@@ -108,11 +109,9 @@ def print_sample_report(y_train, y_val, y_test, labels, class_names):
 # =====================================================
 # Function: build selected model
 # =====================================================
-def build_selected_model(model_name, input_shape, num_classes):
-       return  LCSFAN(input_shape=input_shape, 
-                     num_classes=num_classes)    
-   
-    
+from model_C2SFAN import C2SFAN
+model = C2SFAN(input_shape=(IMG_SIZE[0], IMG_SIZE[1], 3), num_classes=num_classes)
+model.summary()    
 
 # =====================================================
 # 5-fold cross-validation setup
@@ -168,21 +167,22 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
     y_val   = tf.keras.utils.to_categorical(y_val_lbl, num_classes=num_classes)
     y_test  = tf.keras.utils.to_categorical(y_test_lbl, num_classes=num_classes)
     
-    print("X_train:", X_train.shape)
-    print("y_train:", y_train.shape)
-    print("X_val:  ", X_val.shape)
-    print("y_val:  ", y_val.shape)
-    print("X_test: ", X_test.shape)
-    print("y_test: ", y_test.shape)
+    if fold == 1:
+        print("X_train:", X_train.shape)
+        print("y_train:", y_train.shape)
+        print("X_val:  ", X_val.shape)
+        print("y_val:  ", y_val.shape)
+        print("X_test: ", X_test.shape)
+        print("y_test: ", y_test.shape)
+        
     
-
-    print_sample_report(
-        y_train_lbl,
-        y_val_lbl,
-        y_test_lbl,
-        labels,
-        class_names
-    )
+        print_sample_report(
+            y_train_lbl,
+            y_val_lbl,
+            y_test_lbl,
+            labels,
+            class_names
+        )
     
 
     # -----------------------------------------------------
@@ -193,11 +193,9 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
     # -----------------------------------------------------
     # Build fresh model for this fold
     # -----------------------------------------------------
-    model = build_selected_model(
-        model_name=MODEL_NAME,
-        input_shape=(IMG_SIZE[0], IMG_SIZE[1], 3),
-        num_classes=num_classes
-    )
+    model = C2SFAN(input_shape=(IMG_SIZE[0], IMG_SIZE[1], 3), 
+                   num_classes=num_classes)
+
 
     if fold == 1:
         model.summary()
@@ -206,14 +204,14 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
     # -----------------------------------------------------
     # Callbacks
     # -----------------------------------------------------
-    os.makedirs("Model_Weights", exist_ok=True)
-
-    weight_path = f"Model_Weights/best_model_{dataset}_{MODEL_NAME}_fold{fold}.h5"
-
+    weight_path = f"Weights_{dataset}_Fold_{fold}.h5"
+    
+        
     checkpoint = ModelCheckpoint(
         weight_path,
         monitor="val_accuracy",
         save_best_only=True,
+        mode="max",
         save_weights_only=True,
         verbose=1
     )
@@ -221,10 +219,13 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
     lr_callback = ReduceLROnPlateau(
         monitor="val_accuracy",
         factor=0.5,
+        mode="max",
         patience=10,
         min_lr=1e-5,
         verbose=1
     )
+    
+        
 
     # -----------------------------------------------------
     # Train
@@ -237,7 +238,7 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
         batch_size=BATCH_SIZE,
         epochs=EPOCHS,
         verbose=1,
-        callbacks=[checkpoint, lr_callback]
+        callbacks = [checkpoint, lr_callback]
     )
 
     display_history(history)
@@ -260,7 +261,7 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
     toc = time.perf_counter()
     
     #print(f"Elapsed time is {toc - tic:.6f} seconds.")
-    test_time.append(toc-tic)
+    test_time = toc-tic
     
     
     show_random_test_prediction(
@@ -281,7 +282,8 @@ for fold, (train_val_idx, test_idx) in enumerate(skf.split(X, labels), start=1):
         "aa": aa,
         "kappa": kappa,
         "cm": cm,
-        "each_acc": each_acc
+        "each_acc": each_acc,
+        "test_time": test_time
     })
     
 
@@ -317,7 +319,7 @@ print("5-Fold Cross-Validation Results")
 print("=" * 80)
 
 print(f"Dataset: {dataset}")
-print(f"Model:   {MODEL_NAME}")
+print("Model:   C2SFAN")
 print(f"OA:      {oa_values.mean() * 100:.2f} ± {oa_values.std() * 100:.2f}")
 print(f"AA:      {aa_values.mean() * 100:.2f} ± {aa_values.std() * 100:.2f}")
 print(f"Kappa:   {kappa_values.mean() * 100:.2f} ± {kappa_values.std() * 100:.2f}")
@@ -337,9 +339,9 @@ os.makedirs("Results", exist_ok=True)
 report_text, f1_mean, f1_std = save_cv_results_to_txt(
     all_results=all_results,
     dataset=dataset,
-    model_name=MODEL_NAME,
+    model_name='C2SFAN',
     class_names=class_names,
-    output_path=f"Results/{dataset}_{MODEL_NAME}_5fold_results.txt"
+    output_path=f"Results/{dataset}_results.txt"
 )
 
 avg_infer = np.mean(test_time)
